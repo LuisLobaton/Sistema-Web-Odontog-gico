@@ -36,3 +36,17 @@ terraform.rc
 
 # Sistema operativo
 .DS_Store
+
+# Backend local
+/.local/
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+.venv/
+.coverage
+.coverage.*
+coverage.xml
+.scannerwork/

@@ -1,5 +1,10 @@
 # Infraestructura como Código – Sistema Web de Citas y Gestión Odontológica
 
+## Agenda odontológica y notificaciones
+
+La [guía para VS Code, GitHub Actions y SonarQube](docs/agenda-notificaciones.md) muestra cómo probar la reserva y la cola localmente y cómo verificar más adelante la integración SQS → Lambda → SES. El resto de este README documenta la infraestructura de las entregas anteriores.
+
+
 ## 1. Descripción del proyecto
 
 El presente proyecto consiste en el diseño e implementación de infraestructura como código (IaC) mediante Terraform sobre Amazon Web Services (AWS), para el Sistema Web de Citas y Gestión Odontológica del Centro Dental San José, ubicado en Trujillo, Perú.
