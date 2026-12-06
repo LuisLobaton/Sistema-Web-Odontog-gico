@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -6,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Thread
+from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -14,7 +19,7 @@ from backend.auth import add_user
 from backend.cloud_queue import sqs_handlers
 from backend.db import connection, initialize
 from backend.queue import deliver_notification, process_one
-from integrations.lambda_notifier import send_notification
+from integrations.lambda_notifier import lambda_handler
 
 
 class BackendTest(unittest.TestCase):
@@ -143,6 +148,19 @@ class BackendTest(unittest.TestCase):
         _, deliveries = self.request("/notifications", token=self.patient)
         self.assertEqual([item["event"] for item in deliveries], ["confirmation", "reminder"])
 
+    def test_worker_command_uses_local_database(self):
+        self.book(self.create_slot())
+        env = {**os.environ, "ODONTO_DB": str(self.path)}
+        subprocess.run(
+            [sys.executable, "-m", "backend", "worker", "--once"],
+            env=env,
+            capture_output=True,
+            check=True,
+            timeout=10,
+        )
+        _, deliveries = self.request("/notifications", token=self.patient)
+        self.assertEqual([item["event"] for item in deliveries], ["confirmation"])
+
     def test_sqs_and_ses_contract(self):
         appointment = self.book(self.create_slot())
         sqs = FakeAws()
@@ -154,7 +172,13 @@ class BackendTest(unittest.TestCase):
         self.assertTrue(message["MessageGroupId"].endswith(f":{appointment}"))
         body = json.loads(message["MessageBody"])
         self.assertEqual(set(body), {"appointment_id", "email", "event", "starts_at"})
-        send_notification(body, ses, "sender@example.test")
+        event = {"Records": [{"body": message["MessageBody"]}]}
+        sdk = SimpleNamespace(client=lambda service: ses)
+        with patch.dict(sys.modules, {"boto3": sdk}):
+            with patch.dict(os.environ, {"SES_SENDER": "sender@example.test"}):
+                lambda_handler(event, None)
+                with self.assertRaisesRegex(RuntimeError, "No se pudo procesar"):
+                    lambda_handler({"Records": [{"body": "{}"}]}, None)
         self.assertEqual(ses.messages[0]["Destination"], {"ToAddresses": ["patient@example.test"]})
 
 
