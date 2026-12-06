@@ -26,6 +26,11 @@ resource "aws_iam_role_policy" "api" {
         Action   = "sqs:SendMessage"
         Resource = var.queue.arn
       },
+      {
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.api.arn}:*"
+      },
     ]
   })
 }
@@ -103,6 +108,7 @@ resource "aws_launch_template" "api" {
   user_data = base64encode(templatefile("${path.module}/bootstrap.sh.tftpl", {
     region_b64        = base64encode(var.aws_region)
     queue_b64         = base64encode(var.queue.url)
+    logs_b64          = base64encode(aws_cloudwatch_log_group.api.name)
     secret_b64        = base64encode(aws_secretsmanager_secret.application.arn)
     database_host_b64 = base64encode(aws_db_instance.postgres.address)
   }))

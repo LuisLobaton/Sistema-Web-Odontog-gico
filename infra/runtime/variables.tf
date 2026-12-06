@@ -61,7 +61,7 @@ variable "api_ami_id" {
   type        = string
 
   validation {
-    condition     = can(regex("^ami-[0-9a-f]{8,17}$", var.api_ami_id))
+    condition     = can(regex("^ami-([0-9a-f]{8}|[0-9a-f]{17})$", var.api_ami_id))
     error_message = "Ingresa el ID de una AMI preparada para la aplicación."
   }
 }

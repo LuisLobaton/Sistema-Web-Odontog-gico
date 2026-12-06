@@ -13,7 +13,7 @@ resource "aws_security_group" "api" {
 resource "aws_security_group" "endpoints" {
   vpc_id      = var.network.vpc_id
   name        = "${local.prefix}-api-endpoints"
-  description = "Endpoints privados de SQS y Secrets Manager"
+  description = "Endpoints privados para la API"
 }
 
 resource "aws_vpc_security_group_ingress_rule" "edge_https" {
@@ -80,7 +80,7 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_api" {
 }
 
 resource "aws_vpc_endpoint" "api" {
-  for_each = toset(["secretsmanager", "sqs"])
+  for_each = toset(["logs", "secretsmanager", "sqs"])
 
   vpc_id              = var.network.vpc_id
   service_name        = "com.amazonaws.${var.aws_region}.${each.key}"
