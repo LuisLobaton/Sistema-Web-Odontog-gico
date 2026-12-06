@@ -126,11 +126,7 @@ jobs:
       - name: Validar ejemplos de las políticas Rego
         run: |
           conftest_dir="$(mktemp -d)"
-          curl --fail --silent --show-error --location \
-            https://github.com/open-policy-agent/conftest/releases/download/v0.65.0/conftest_0.65.0_Linux_x86_64.tar.gz \
-            -o "$conftest_dir/conftest.tgz"
-          echo "67f54077f51405558420e26b227a641c62c010fbc3bd168bca3a450a2541d32c  $conftest_dir/conftest.tgz" | sha256sum -c -
-          tar -xzf "$conftest_dir/conftest.tgz" -C "$conftest_dir" conftest
+          bash scripts/instalar_conftest.sh "$conftest_dir"
           "$conftest_dir/conftest" test policy/testdata/plan-seguro.json --policy policy
           status=0
           "$conftest_dir/conftest" test policy/testdata/plan-inseguro.json --policy policy || status=$?
@@ -162,12 +158,26 @@ jobs:
           terraform -chdir=infra/notifications validate
           mkdir -p .local
           python -m zipfile -c .local/lambda_notifier.zip integrations/lambda_notifier.py
-          terraform -chdir=infra/notifications test -no-color
       - run: |
           terraform -chdir=infra/runtime init -backend=false -input=false -lockfile=readonly
           terraform -chdir=infra/runtime validate
-          terraform -chdir=infra/runtime test -no-color
       - run: bash -n infra/runtime/bootstrap.sh.tftpl
+      - name: Probar planes simulados y políticas de seguridad
+        run: |
+          conftest_dir="$(mktemp -d)"
+          bash scripts/instalar_conftest.sh "$conftest_dir"
+          "$conftest_dir/conftest" verify --policy policy/planes
+          mkdir -p .local/planes
+          for module in notifications runtime; do
+            events=".local/planes/$module.jsonl"
+            if ! terraform -chdir="infra/$module" test -json -verbose > "$events"; then
+              jq -r 'select(.type == "diagnostic" or .type == "test_summary") | .["@message"]' "$events" >&2
+              exit 1
+            fi
+            python -m scripts.extraer_planes_terraform "$events" ".local/planes/$module"
+            "$conftest_dir/conftest" test ".local/planes/$module" --policy policy/planes --namespace runtime
+          done
+
 
   sonarqube:
     name: SonarQube externo (opcional)
