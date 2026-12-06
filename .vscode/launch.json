@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Odontología: API local",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend",
+      "args": ["serve"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Odontología: procesar notificaciones",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend",
+      "args": ["worker"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}
