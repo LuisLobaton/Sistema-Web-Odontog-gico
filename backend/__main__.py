@@ -3,19 +3,21 @@
 import argparse
 import getpass
 import logging
+import os
 import sqlite3
 import time
 
 from .api import ApiServer
 from .auth import add_user
+from .cloud_queue import sqs_handlers
 from .db import database_path, initialize
 from .queue import process_one
 
 
-def run_worker(path, once):
+def run_worker(path, once, handlers=None):
     while True:
         try:
-            result = process_one(path)
+            result = process_one(path, handlers=handlers)
         except sqlite3.OperationalError:
             logging.exception("Cola temporalmente no disponible.")
             if once:
@@ -37,6 +39,7 @@ def main():
     serve.add_argument("--port", default=8000, type=int)
     worker = commands.add_parser("worker")
     worker.add_argument("--once", action="store_true")
+    worker.add_argument("--sqs", action="store_true", help="Publica mediante una cola AWS configurada.")
     admin = commands.add_parser("create-admin")
     admin.add_argument("email")
     args = parser.parse_args()
@@ -60,7 +63,21 @@ def main():
                 logging.info("API local en http://127.0.0.1:%s", server.server_port)
                 server.serve_forever()
         else:
-            run_worker(path, args.once)
+            handlers = None
+            if args.sqs:
+                url = os.environ.get("ODONTO_QUEUE_URL")
+                if not url:
+                    parser.error("Configura ODONTO_QUEUE_URL para usar --sqs.")
+                try:
+                    import boto3
+                    from botocore.config import Config
+                except ImportError:
+                    parser.error("Instala boto3 para usar --sqs.")
+                client = boto3.client(
+                    "sqs", config=Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 1})
+                )
+                handlers = sqs_handlers(client, url)
+            run_worker(path, args.once, handlers)
     except KeyboardInterrupt:
         return
 

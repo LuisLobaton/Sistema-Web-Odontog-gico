@@ -2,10 +2,15 @@
 
 import os
 import sqlite3
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS installations (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    id TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
@@ -87,3 +92,7 @@ def initialize(path):
     with connection(path) as db:
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript(SCHEMA)
+        db.execute(
+            "INSERT OR IGNORE INTO installations (singleton, id) VALUES (1, ?)",
+            (uuid.uuid4().hex,),
+        )
