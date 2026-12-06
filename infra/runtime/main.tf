@@ -26,14 +26,14 @@ locals {
 }
 
 resource "aws_security_group" "database" {
-  vpc_id      = var.network.vpc_id
+  vpc_id      = local.runtime_network.vpc_id
   name        = "${local.prefix}-postgres"
   description = "RDS PostgreSQL accesible desde la aplicacion privada"
 }
 
 resource "aws_db_subnet_group" "postgres" {
   name       = "${local.prefix}-postgres"
-  subnet_ids = var.network.database_subnet_ids
+  subnet_ids = local.runtime_network.database_subnet_ids
 }
 
 resource "aws_db_instance" "postgres" {

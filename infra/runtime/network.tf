@@ -1,17 +1,17 @@
 resource "aws_security_group" "edge" {
-  vpc_id      = var.network.vpc_id
+  vpc_id      = local.runtime_network.vpc_id
   name        = "${local.prefix}-api-alb"
   description = "Entrada HTTPS limitada al rango de demostracion"
 }
 
 resource "aws_security_group" "api" {
-  vpc_id      = var.network.vpc_id
+  vpc_id      = local.runtime_network.vpc_id
   name        = "${local.prefix}-api-ec2"
   description = "Servidores privados de la API"
 }
 
 resource "aws_security_group" "endpoints" {
-  vpc_id      = var.network.vpc_id
+  vpc_id      = local.runtime_network.vpc_id
   name        = "${local.prefix}-api-endpoints"
   description = "Endpoints privados para la API"
 }
@@ -82,10 +82,10 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_api" {
 resource "aws_vpc_endpoint" "api" {
   for_each = toset(["logs", "secretsmanager", "sqs"])
 
-  vpc_id              = var.network.vpc_id
+  vpc_id              = local.runtime_network.vpc_id
   service_name        = "com.amazonaws.${var.aws_region}.${each.key}"
   vpc_endpoint_type   = "Interface"
   private_dns_enabled = true
-  subnet_ids          = var.network.app_subnet_ids
+  subnet_ids          = local.runtime_network.app_subnet_ids
   security_group_ids  = [aws_security_group.endpoints.id]
 }

@@ -67,3 +67,23 @@ run "iniciar_ec2_en_subredes_privadas" {
     error_message = "El target group debe comprobar la disponibilidad de la API."
   }
 }
+
+run "vpc_dedicada_sin_frontend" {
+  command = plan
+
+  variables {
+    network            = null
+    availability_zones = ["us-east-2a", "us-east-2b"]
+  }
+
+  assert {
+    condition = (
+      length(aws_vpc.runtime) == 1 &&
+      length(aws_subnet.public) == 2 &&
+      length(aws_subnet.app) == 2 &&
+      length(aws_subnet.database) == 2 &&
+      length(aws_route_table_association.public) == 2
+    )
+    error_message = "Se requieren dos zonas con subredes de acceso, aplicación y base de datos."
+  }
+}

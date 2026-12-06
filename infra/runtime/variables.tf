@@ -15,21 +15,39 @@ variable "environment" {
 }
 
 variable "network" {
-  description = "Red existente y subredes en al menos dos zonas de disponibilidad."
+  description = "Red existente. Omítela para crear una VPC dedicada sin NAT."
   type = object({
     vpc_id              = string
     public_subnet_ids   = list(string)
     app_subnet_ids      = list(string)
     database_subnet_ids = list(string)
   })
+  default = null
 
   validation {
-    condition = alltrue([
+    condition = var.network == null ? true : alltrue([
       length(distinct(var.network.public_subnet_ids)) >= 2,
       length(distinct(var.network.app_subnet_ids)) >= 2,
       length(distinct(var.network.database_subnet_ids)) >= 2,
     ])
     error_message = "Indica al menos dos subredes distintas para cada capa."
+  }
+}
+
+variable "availability_zones" {
+  description = "Dos zonas disponibles en la cuenta cuando el módulo crea la VPC."
+  type        = list(string)
+  default     = []
+}
+
+variable "runtime_vpc_cidr" {
+  description = "Bloque IPv4 para la VPC dedicada."
+  type        = string
+  default     = "10.44.0.0/16"
+
+  validation {
+    condition     = can(cidrnetmask(var.runtime_vpc_cidr)) && can(cidrsubnet(var.runtime_vpc_cidr, 8, 21))
+    error_message = "Indica un bloque IPv4 que permita crear las seis subredes."
   }
 }
 

@@ -45,7 +45,7 @@ resource "aws_lb" "api" {
   internal                   = false
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.edge.id]
-  subnets                    = var.network.public_subnet_ids
+  subnets                    = local.runtime_network.public_subnet_ids
   drop_invalid_header_fields = true
   enable_deletion_protection = true
 }
@@ -54,7 +54,7 @@ resource "aws_lb_target_group" "api" {
   name     = "${local.prefix}-api"
   port     = 8000
   protocol = "HTTP"
-  vpc_id   = var.network.vpc_id
+  vpc_id   = local.runtime_network.vpc_id
 
   health_check {
     path                = "/health"
@@ -122,7 +122,7 @@ resource "aws_autoscaling_group" "api" {
   health_check_type         = "ELB"
   health_check_grace_period = 180
   target_group_arns         = [aws_lb_target_group.api.arn]
-  vpc_zone_identifier       = var.network.app_subnet_ids
+  vpc_zone_identifier       = local.runtime_network.app_subnet_ids
 
   launch_template {
     id      = aws_launch_template.api.id
