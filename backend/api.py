@@ -3,7 +3,6 @@
 import json
 import logging
 import re
-import sqlite3
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,7 +12,7 @@ from .appointments import (
     APPOINTMENT_VIEW, RequestError, add_dentist, add_slot, book, change, positive_id, serialize,
 )
 from .auth import DuplicateEmailError, add_user, normalize_email, start_session, token_hash
-from .db import connection
+from .db import DatabaseError, connection
 
 
 class ApiServer(ThreadingHTTPServer):
@@ -76,8 +75,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             status, data = HTTPStatus.BAD_REQUEST, {"error": "JSON inválido."}
         except ValueError as exc:
             status, data = HTTPStatus.BAD_REQUEST, {"error": str(exc)}
-        except sqlite3.Error:
-            logging.exception("Falló una operación de base de datos.")
+        except DatabaseError as exc:
+            logging.error("Falló una operación de base de datos (%s).", type(exc).__name__)
             status, data = HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Base de datos no disponible."}
         self.send_json(status, data)
 

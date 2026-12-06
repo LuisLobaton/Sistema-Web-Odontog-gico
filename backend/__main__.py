@@ -4,13 +4,12 @@ import argparse
 import getpass
 import logging
 import os
-import sqlite3
 import time
 
 from .api import ApiServer
 from .auth import add_user
 from .cloud_queue import sqs_handlers
-from .db import database_path, initialize
+from .db import DatabaseError, DatabaseUnavailable, configured_database, initialize
 from .queue import process_one
 
 
@@ -18,8 +17,8 @@ def run_worker(path, once, handlers=None):
     while True:
         try:
             result = process_one(path, handlers=handlers)
-        except sqlite3.OperationalError:
-            logging.exception("Cola temporalmente no disponible.")
+        except DatabaseUnavailable:
+            logging.warning("Cola temporalmente no disponible.")
             if once:
                 raise
             time.sleep(1)
@@ -44,9 +43,9 @@ def main():
     admin.add_argument("email")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    path = database_path()
-    initialize(path)
+    path = configured_database()
     try:
+        initialize(path)
         if args.command == "create-admin":
             password = getpass.getpass("Contraseña del administrador: ")
             if password != getpass.getpass("Confirma la contraseña: "):
@@ -76,6 +75,8 @@ def main():
                 )
                 handlers = sqs_handlers(client, url)
             run_worker(path, args.once, handlers)
+    except DatabaseError as exc:
+        parser.exit(1, f"{exc}\n")
     except KeyboardInterrupt:
         return
 
