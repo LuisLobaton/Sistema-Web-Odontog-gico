@@ -70,6 +70,7 @@ En local, con el servidor y SonarScanner ya en funcionamiento, define `SONAR_TOK
 ```bash
 python -m pip install coverage==7.10.7
 python -m coverage run -m unittest discover -s tests -v
+python -m coverage combine
 python -m coverage xml
 sonar-scanner -Dsonar.qualitygate.wait=true
 ```
