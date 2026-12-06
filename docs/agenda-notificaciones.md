@@ -1,4 +1,4 @@
-# Entrega 4 · API de citas e integración de notificaciones
+# API de citas e integración de notificaciones
 
 Esta entrega permite demostrar la agenda del Centro Dental San José mediante solicitudes HTTP, sin interfaz de usuario. Requiere Python 3.12 para la API y el trabajador local. Terraform y SonarQube se usan para las validaciones de la entrega.
 

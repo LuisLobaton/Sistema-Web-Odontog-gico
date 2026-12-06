@@ -1,8 +1,8 @@
 # Infraestructura como Código – Sistema Web de Citas y Gestión Odontológica
 
-## Entrega 4 · API y notificaciones
+## Agenda odontológica y notificaciones
 
-La [guía para VS Code, GitHub Actions y SonarQube](docs/entrega-4.md) muestra cómo probar la reserva y la cola localmente y cómo verificar más adelante la integración SQS → Lambda → SES. El resto de este README documenta la infraestructura de las entregas anteriores.
+La [guía para VS Code, GitHub Actions y SonarQube](docs/agenda-notificaciones.md) muestra cómo probar la reserva y la cola localmente y cómo verificar más adelante la integración SQS → Lambda → SES. El resto de este README documenta la infraestructura de las entregas anteriores.
 
 
 ## 1. Descripción del proyecto

@@ -2,7 +2,7 @@ name: Validación del sistema odontológico
 
 on:
   push:
-    branches: [main, 'entrega-4-*']
+    branches: [main, 'feat/agenda-notificaciones']
   pull_request:
     branches: [main]
   workflow_dispatch:
