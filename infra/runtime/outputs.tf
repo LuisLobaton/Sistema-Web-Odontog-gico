@@ -14,3 +14,8 @@ output "application_secret_arn" {
   value       = aws_secretsmanager_secret.application.arn
   sensitive   = true
 }
+
+output "api_load_balancer_dns" {
+  description = "Destino DNS para el dominio que corresponde al certificado."
+  value       = aws_lb.api.dns_name
+}
