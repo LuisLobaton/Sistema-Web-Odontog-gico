@@ -2,7 +2,7 @@ name: Validación del sistema odontológico
 
 on:
   push:
-    branches: [main, 'feat/agenda-notificaciones']
+    branches: [main, 'feat/*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -31,6 +31,92 @@ jobs:
         with:
           name: cobertura-python
           path: coverage.xml
+
+  postgres:
+    name: PostgreSQL y restauración
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres-ci-fixture
+          POSTGRES_DB: odontologia_test
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d odontologia_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+        ports:
+          - '55432:5432'
+    env:
+      ODONTO_TEST_POSTGRES: postgresql://postgres:postgres-ci-fixture@127.0.0.1:55432/odontologia_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-postgres.txt
+      - run: python -m unittest discover -s tests -v
+      - name: Restaurar respaldo de prueba
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          python -m scripts.verificar_respaldo_postgres
+
+  compose:
+    name: Arranque de API y trabajador en Compose
+    runs-on: ubuntu-24.04
+    env:
+      ODONTO_POSTGRES_PASSWORD: postgres-compose-fixture
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build --wait --wait-timeout 120
+      - run: curl --fail --silent --show-error http://127.0.0.1:8000/health
+      - if: always()
+        run: docker compose down
+
+  security:
+    name: Checkov y políticas de Terraform
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install checkov==3.4.14
+      - name: Generar informe Checkov
+        run: |
+          mkdir -p .local/checkov
+          status=0
+          checkov -d . --framework terraform --skip-download --skip-results-upload -o junitxml > .local/checkov/terraform.xml || status=$?
+          if [[ "$status" -gt 1 ]]; then
+            exit "$status"
+          fi
+          python -m scripts.resumir_checkov .local/checkov/terraform.xml >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkov-terraform
+          path: .local/checkov/terraform.xml
+          if-no-files-found: error
+      - name: Validar ejemplos de las políticas Rego
+        run: |
+          conftest_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location \
+            https://github.com/open-policy-agent/conftest/releases/download/v0.65.0/conftest_0.65.0_Linux_x86_64.tar.gz \
+            -o "$conftest_dir/conftest.tgz"
+          echo "67f54077f51405558420e26b227a641c62c010fbc3bd168bca3a450a2541d32c  $conftest_dir/conftest.tgz" | sha256sum -c -
+          tar -xzf "$conftest_dir/conftest.tgz" -C "$conftest_dir" conftest
+          "$conftest_dir/conftest" test policy/testdata/plan-seguro.json --policy policy
+          status=0
+          "$conftest_dir/conftest" test policy/testdata/plan-inseguro.json --policy policy || status=$?
+          test "$status" -eq 1
 
   terraform:
     name: Formato, validación y plan simulado
