@@ -33,7 +33,6 @@ jobs:
           python -m coverage combine
           python -m coverage xml
       - name: Iniciar SonarQube aislado
-        id: sonar
         run: |
           if (( $(sysctl -n vm.max_map_count) < 524288 )); then
             sudo sysctl -w vm.max_map_count=524288
@@ -58,25 +57,35 @@ jobs:
             exit 1
           fi
 
+      - name: Configurar el proyecto y generar el token
+        id: sonar
+        run: |
           default_user=admin
           initial_password="$default_user"
-          admin_password="$(openssl rand -hex 24)"
+          random_password_part="$(openssl rand -hex 24)"
+          admin_password="Qa7!${random_password_part}"
           echo "::add-mask::$admin_password"
-          curl --fail-with-body --silent --show-error --user "$default_user:$initial_password" --request POST \
+          echo "::group::Cambiar contraseña inicial de SonarQube"
+          curl --fail --silent --show-error --user "$default_user:$initial_password" --request POST \
             "$SONAR_LOCAL_URL/api/users/change_password" \
             --data-urlencode "login=$default_user" \
             --data-urlencode "previousPassword=$initial_password" \
             --data-urlencode "password=$admin_password" > /dev/null
-          curl --fail-with-body --silent --show-error --user "admin:$admin_password" --request POST \
+          echo "::endgroup::"
+          echo "::group::Crear el proyecto temporal"
+          curl --fail --silent --show-error --user "admin:$admin_password" --request POST \
             "$SONAR_LOCAL_URL/api/projects/create" \
             --data-urlencode "project=$SONAR_PROJECT" \
             --data-urlencode 'name=Sistema de citas odontológicas' > /dev/null
-          sonar_token="$(curl --fail-with-body --silent --show-error --user "admin:$admin_password" --request POST \
+          echo "::endgroup::"
+          echo "::group::Generar token de análisis"
+          sonar_token="$(curl --fail --silent --show-error --user "admin:$admin_password" --request POST \
             "$SONAR_LOCAL_URL/api/user_tokens/generate" \
             --data-urlencode name=odonto-ci \
             --data-urlencode type=PROJECT_ANALYSIS_TOKEN \
             --data-urlencode "projectKey=$SONAR_PROJECT" | jq -er '.token | strings | select(length > 0)')"
           echo "::add-mask::$sonar_token"
+          echo "::endgroup::"
           {
             printf 'SONAR_TOKEN=%s\n' "$sonar_token"
             printf 'SONAR_TEMP_ADMIN=%s\n' "$admin_password"
