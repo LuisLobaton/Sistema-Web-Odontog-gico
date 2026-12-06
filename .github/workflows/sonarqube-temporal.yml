@@ -1,0 +1,124 @@
+name: SonarQube Community temporal
+
+on:
+  push:
+    branches: ['feat/*']
+    paths:
+      - .github/workflows/sonarqube-temporal.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    name: Análisis y Quality Gate en servidor temporal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SONAR_LOCAL_URL: http://127.0.0.1:9000
+      SONAR_PROJECT: sistema-web-odontologico
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generar cobertura
+        run: |
+          python -m pip install coverage==7.10.7
+          python -m coverage run -m unittest discover -s tests -v
+          python -m coverage combine
+          python -m coverage xml
+      - name: Iniciar SonarQube aislado
+        run: |
+          if (( $(sysctl -n vm.max_map_count) < 524288 )); then
+            sudo sysctl -w vm.max_map_count=524288
+          fi
+          docker network create odonto-sonar-ci
+          docker run --detach --name odonto-sonar-ci --network odonto-sonar-ci \
+            --publish 127.0.0.1:9000:9000 \
+            --ulimit nofile=131072:131072 --ulimit nproc=8192:8192 \
+            sonarqube:26.12.0.136340-community@sha256:94ee8e7807f7eabc591eb00000a71d6d4e13327e631a3af0cd9b8abe2d3d6be6
+
+          ready=false
+          for ((attempt = 1; attempt <= 90; attempt++)); do
+            status="$(curl --silent --fail --max-time 2 "$SONAR_LOCAL_URL/api/system/status" | jq -r '.status // empty' || true)"
+            if [[ "$status" == UP ]]; then
+              ready=true
+              break
+            fi
+            sleep 3
+          done
+          if [[ "$ready" != true ]]; then
+            echo "SonarQube no inició dentro del tiempo esperado." >&2
+            exit 1
+          fi
+
+      - name: Configurar el proyecto y generar el token
+        id: sonar
+        run: |
+          default_user=admin
+          initial_password="$default_user"
+          random_password_part="$(openssl rand -hex 24)"
+          admin_password="Qa7!${random_password_part}"
+          echo "::add-mask::$admin_password"
+          echo "::group::Cambiar contraseña inicial de SonarQube"
+          curl --fail --silent --show-error --user "$default_user:$initial_password" --request POST \
+            "$SONAR_LOCAL_URL/api/users/change_password" \
+            --data-urlencode "login=$default_user" \
+            --data-urlencode "previousPassword=$initial_password" \
+            --data-urlencode "password=$admin_password" > /dev/null
+          echo "::endgroup::"
+          echo "::group::Crear el proyecto temporal"
+          curl --fail --silent --show-error --user "admin:$admin_password" --request POST \
+            "$SONAR_LOCAL_URL/api/projects/create" \
+            --data-urlencode "project=$SONAR_PROJECT" \
+            --data-urlencode 'name=Sistema de citas odontológicas' > /dev/null
+          echo "::endgroup::"
+          echo "::group::Generar token de análisis"
+          sonar_token="$(curl --fail --silent --show-error --user "admin:$admin_password" --request POST \
+            "$SONAR_LOCAL_URL/api/user_tokens/generate" \
+            --data-urlencode name=odonto-ci \
+            --data-urlencode type=PROJECT_ANALYSIS_TOKEN \
+            --data-urlencode "projectKey=$SONAR_PROJECT" | jq -er '.token | strings | select(length > 0)')"
+          echo "::add-mask::$sonar_token"
+          echo "::endgroup::"
+          {
+            printf 'SONAR_TOKEN=%s\n' "$sonar_token"
+            printf 'SONAR_TEMP_ADMIN=%s\n' "$admin_password"
+          } >> "$GITHUB_ENV"
+      - name: Ejecutar análisis y esperar Quality Gate
+        run: |
+          docker run --rm --network odonto-sonar-ci \
+            --user "$(id -u):$(id -g)" \
+            --volume "$GITHUB_WORKSPACE:/usr/src:ro" --workdir /usr/src \
+            -e HOME=/tmp -e SONAR_USER_HOME=/tmp/sonar-home \
+            -e SONAR_HOST_URL=http://odonto-sonar-ci:9000 -e SONAR_TOKEN \
+            sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84 \
+            -Dsonar.working.directory=/tmp/sonar-work \
+            "-Dsonar.scm.revision=$GITHUB_SHA" \
+            -Dsonar.qualitygate.wait=true
+      - name: Guardar evidencia del Quality Gate
+        id: evidence
+        if: always() && steps.sonar.outcome == 'success'
+        run: |
+          mkdir -p .local/sonarqube
+          curl --fail --silent --show-error --user "admin:$SONAR_TEMP_ADMIN" --get \
+            "$SONAR_LOCAL_URL/api/qualitygates/project_status" \
+            --data-urlencode "projectKey=$SONAR_PROJECT" > .local/sonarqube/quality-gate.json
+          gate="$(jq -er '.projectStatus.status | strings | select(. != "NONE")' .local/sonarqube/quality-gate.json)"
+          printf '### SonarQube Community\n\nQuality Gate **%s**\n' "$gate" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.evidence.outcome == 'success'
+        with:
+          name: sonar-quality-gate
+          path: .local/sonarqube/quality-gate.json
+          if-no-files-found: error
+      - name: Detener servidor temporal
+        if: always()
+        run: |
+          docker rm -fv odonto-sonar-ci || true
+          docker network rm odonto-sonar-ci || true

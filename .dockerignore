@@ -2,5 +2,6 @@
 !Dockerfile
 !requirements-postgres.txt
 !requirements-sqs.txt
+!requirements-runtime.txt
 !backend/
 !backend/*.py
