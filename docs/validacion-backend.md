@@ -31,6 +31,15 @@ python3 -m scripts.verificar_respaldo_postgres
 
 Cada prueba PostgreSQL limpia su propio esquema temporal. La prueba de restauración crea dos bases con nombres aleatorios, guarda el volcado temporalmente, restaura una cita y su cola y comprueba que el trabajador procesa la confirmación recuperada. Las dos bases temporales se eliminan al terminar.
 
+## Medir el tiempo de respuesta local
+
+```bash
+python3 -m scripts.medir_agenda --concurrencia 150
+python3 -m scripts.medir_agenda --concurrencia 300
+```
+
+Cada ejecución genera una ráfaga de consultas autenticadas a `GET /slots` con SQLite y datos temporales. Imprime el percentil 95 y los errores, y utiliza como objetivo local 2 segundos y un máximo de 5 % de errores. El ensayo mide consultas de agenda. La verificación de carga completa debe incluir autenticación, reservas y notificaciones en la infraestructura de DEV.
+
 ## Evidencia en GitHub Actions
 
 | Tarea | Qué comprueba |

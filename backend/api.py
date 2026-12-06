@@ -16,6 +16,8 @@ from .db import DatabaseError, connection
 
 
 class ApiServer(ThreadingHTTPServer):
+    request_queue_size = 512
+
     def __init__(self, address, path):
         self.db_path = path
         super().__init__(address, ApiHandler)

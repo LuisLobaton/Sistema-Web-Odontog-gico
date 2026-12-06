@@ -94,7 +94,7 @@ sonar-scanner -Dsonar.qualitygate.wait=true
 
 5. Reserva un turno ficticio y verifica el envío en SES. Prueba el recorrido de un mensaje inválido hasta la DLQ y revisa la alarma. En este modo, `done` en `/queue` significa que SQS aceptó el mensaje. El buzón `/notifications` corresponde a la ejecución local. SQS y SES admiten reintentos y el destinatario podría recibir un duplicado si un envío fue aceptado antes de que se perdiera la respuesta.
 
-La red, EC2, el balanceador y RDS de la entrega previa se evalúan por separado. El código actual usa SQLite para la demostración. Conectar la API al servidor de aplicación y a una base compartida, habilitar HTTPS y verificar recuperación y carga son tareas distintas de la prueba SQS–Lambda–SES.
+La API usa SQLite por defecto y admite PostgreSQL compartido. Consulta [la guía de ejecución y validación](validacion-backend.md#orden-de-la-validación-de-pago) para preparar el entorno EC2, ALB con HTTPS y RDS PostgreSQL. La prueba SQS–Lambda–SES se puede ejecutar por separado.
 
 ## Datos y publicación
 
