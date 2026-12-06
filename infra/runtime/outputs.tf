@@ -1,0 +1,16 @@
+output "database_address" {
+  description = "Endpoint privado de PostgreSQL."
+  value       = aws_db_instance.postgres.address
+}
+
+output "database_master_secret_arn" {
+  description = "Secreto administrado por RDS para aprovisionar el rol de la API."
+  value       = one(aws_db_instance.postgres.master_user_secret).secret_arn
+  sensitive   = true
+}
+
+output "application_secret_arn" {
+  description = "Secreto de configuración que recibe la URL de la aplicación."
+  value       = aws_secretsmanager_secret.application.arn
+  sensitive   = true
+}
