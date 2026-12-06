@@ -131,6 +131,9 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: '1.13.5'
+      - run: |
+          mkdir -p "$RUNNER_TEMP/terraform-plugins"
+          echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/terraform-plugins" >> "$GITHUB_ENV"
       - run: terraform fmt -check -recursive
       - run: |
           terraform init -backend=false -input=false -lockfile=readonly
@@ -141,6 +144,11 @@ jobs:
           mkdir -p .local
           python -m zipfile -c .local/lambda_notifier.zip integrations/lambda_notifier.py
           terraform -chdir=infra/notifications test -no-color
+      - run: |
+          terraform -chdir=infra/runtime init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/runtime validate
+          terraform -chdir=infra/runtime test -no-color
+      - run: bash -n infra/runtime/bootstrap.sh.tftpl
 
   sonarqube:
     name: SonarQube y Quality Gate

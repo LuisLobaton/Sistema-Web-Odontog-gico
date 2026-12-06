@@ -5,7 +5,7 @@ output "database_address" {
 
 output "database_master_secret_arn" {
   description = "Secreto administrado por RDS para aprovisionar el rol de la API."
-  value       = one(aws_db_instance.postgres.master_user_secret).secret_arn
+  value       = try(one(aws_db_instance.postgres.master_user_secret).secret_arn, null)
   sensitive   = true
 }
 
