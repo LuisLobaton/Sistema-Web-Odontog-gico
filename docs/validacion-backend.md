@@ -45,7 +45,7 @@ Cada ejecución genera una ráfaga de consultas autenticadas a `GET /slots` con 
 | Tarea | Qué comprueba |
 | --- | --- |
 | Pruebas y cobertura | Flujo de la API con SQLite y cobertura en XML |
-| PostgreSQL y restauración | Misma suite con PostgreSQL 16 y recuperación de una cita y sus eventos |
+| PostgreSQL y restauración | Misma suite con PostgreSQL 16 y Waitress y recuperación de una cita y sus eventos |
 | Arranque con Compose | Imagen de la API, trabajador, base y respuesta de `/health` |
 | Checkov y políticas | Reporte JUnit para los archivos Terraform y resultados esperados de los ejemplos Rego |
 | Terraform | Formato, validación y pruebas simuladas de los módulos de notificaciones y ejecución |
@@ -85,4 +85,4 @@ Los módulos [de notificaciones](../infra/notifications) y [de ejecución](../in
 6. **Arranca y comprueba el flujo.** Configura `enable_compute=true`, genera otro plan y revisa los cambios antes de aplicar. Publica un registro DNS para el dominio del certificado usando el destino `api_load_balancer_dns`. Revisa `GET /health` por HTTPS y los targets del ALB. Crea el usuario administrador por un acceso aprobado al host autorizado, por ejemplo `sudo docker exec -it odonto-api python -m backend create-admin admin@example.test`. Con datos ficticios, crea una cita, confirma el envío por SES y comprueba el buzón de fallo con un mensaje de prueba inválido. Verifica los logs del proceso, las alarmas y los respaldos.
 7. **Valida los requisitos de operación.** El plan configura respaldos cada cuatro horas, retención de siete días y Multi-AZ para producción. Verifica en AWS el calendario efectivo, una recuperación real, carga de 150 a 300 usuarios y el comportamiento durante fallos antes de afirmar que se cumplen RPO, RTO o SLA.
 
-La API de la entrega usa el servidor HTTP de Python para la demostración académica. HTTPS termina en el ALB y el tramo hacia EC2 circula por las subredes privadas. La validación de producción requiere revisar el servidor de aplicación, el cifrado en ese tramo, los hallazgos de Checkov, la gestión de identidades y las notificaciones de alarmas a un destino autorizado.
+El comando local de Python usa el servidor de desarrollo. La imagen Docker y EC2 ejecutan la aplicación WSGI detrás de Waitress. HTTPS termina en el ALB y el tramo hacia EC2 circula por las subredes privadas. La validación de producción requiere revisar el servidor de aplicación, el cifrado en ese tramo, los hallazgos de Checkov, la gestión de identidades y las notificaciones de alarmas a un destino autorizado.

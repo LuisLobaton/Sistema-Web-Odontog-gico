@@ -1,4 +1,4 @@
-"""API HTTP para ejecutar en loopback durante el desarrollo."""
+"""Rutas de la API y adaptadores HTTP para desarrollo y WSGI."""
 
 import json
 import logging
@@ -15,40 +15,35 @@ from .auth import DuplicateEmailError, add_user, normalize_email, start_session,
 from .db import DatabaseError, connection
 
 
-class ApiServer(ThreadingHTTPServer):
-    request_queue_size = 512
-
-    def __init__(self, address, path):
-        self.db_path = path
-        super().__init__(address, ApiHandler)
+MAX_JSON_BYTES = 8192
 
 
-class ApiHandler(BaseHTTPRequestHandler):
-    def setup(self):
-        self.request.settimeout(10)
-        super().setup()
+def json_response(data):
+    payload = json.dumps(data, ensure_ascii=False).encode()
+    return payload, [
+        ("Content-Type", "application/json; charset=utf-8"),
+        ("Content-Length", str(len(payload))),
+        ("Cache-Control", "no-store"),
+    ]
 
-    def log_request(self, code="-", size="-"):
-        logging.info("HTTP %s %s", self.command, code)
 
-    def send_json(self, status, data):
-        payload = json.dumps(data, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(payload)
+class ApiRequest:
+    def __init__(self, database, method, path, headers, body_stream):
+        self.database = database
+        self.method = method
+        self.path = path
+        self.headers = headers
+        self.body_stream = body_stream
 
     def read_json(self):
-        if self.headers.get_content_type() != "application/json":
+        if self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
             raise RequestError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Usa application/json.")
         length = int(self.headers.get("Content-Length", "0"))
-        if length > 8192:
+        if length > MAX_JSON_BYTES:
             raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "El cuerpo supera 8 KiB.")
         if length <= 0:
             raise ValueError("Envía un objeto JSON.")
-        body = json.loads(self.rfile.read(length))
+        body = json.loads(self.body_stream.read(length))
         if not isinstance(body, dict):
             raise ValueError("Envía un objeto JSON.")
         return body
@@ -57,7 +52,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         header = self.headers.get("Authorization", "")
         match = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", header, re.IGNORECASE)
         if match:
-            with connection(self.server.db_path) as db:
+            with connection(self.database) as db:
                 user = db.execute(
                     """SELECT users.id, users.role FROM sessions
                        JOIN users ON users.id = sessions.user_id
@@ -68,7 +63,9 @@ class ApiHandler(BaseHTTPRequestHandler):
                 return user
         raise RequestError(HTTPStatus.UNAUTHORIZED, "Inicia sesión primero.")
 
-    def handle_api(self):
+    def handle(self):
+        if self.method not in {"GET", "POST"}:
+            return HTTPStatus.METHOD_NOT_ALLOWED, {"error": "Método no permitido."}
         try:
             status, data = self.dispatch()
         except RequestError as exc:
@@ -80,15 +77,12 @@ class ApiHandler(BaseHTTPRequestHandler):
         except DatabaseError as exc:
             logging.error("Falló una operación de base de datos (%s).", type(exc).__name__)
             status, data = HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Base de datos no disponible."}
-        self.send_json(status, data)
-
-    do_GET = handle_api
-    do_POST = handle_api
+        return status, data
 
     def dispatch(self):
-        path = urlsplit(self.path).path
-        method = self.command
-        db_path = self.server.db_path
+        path = self.path
+        method = self.method
+        db_path = self.database
         if method == "GET" and path == "/health":
             with connection(db_path) as db:
                 db.execute("SELECT 1 FROM jobs LIMIT 1").fetchone()
@@ -131,7 +125,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         raise RequestError(HTTPStatus.NOT_FOUND, "Ruta no encontrada.")
 
     def read_resource(self, path, user):
-        with connection(self.server.db_path) as db:
+        with connection(self.database) as db:
             if path == "/dentists":
                 rows = db.execute("SELECT id, name FROM dentists ORDER BY id")
             elif path == "/slots":
@@ -163,3 +157,51 @@ class ApiHandler(BaseHTTPRequestHandler):
             else:
                 raise RequestError(HTTPStatus.NOT_FOUND, "Ruta no encontrada.")
             return HTTPStatus.OK, [serialize(row) for row in rows]
+
+
+class ApiServer(ThreadingHTTPServer):
+    request_queue_size = 512
+
+    def __init__(self, address, path):
+        self.db_path = path
+        super().__init__(address, ApiHandler)
+
+
+class ApiHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(10)
+        super().setup()
+
+    def log_request(self, code="-", size="-"):
+        logging.info("HTTP %s %s", self.command, code)
+
+    def handle_api(self):
+        request = ApiRequest(self.server.db_path, self.command, urlsplit(self.path).path, self.headers, self.rfile)
+        status, data = request.handle()
+        payload, headers = json_response(data)
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(payload)
+
+    do_GET = handle_api
+    do_POST = handle_api
+
+
+def wsgi_api(database):
+    def application(environ, start_response):
+        headers = {
+            "Content-Type": environ.get("CONTENT_TYPE", ""),
+            "Content-Length": environ.get("CONTENT_LENGTH") or "0",
+            "Authorization": environ.get("HTTP_AUTHORIZATION", ""),
+        }
+        method = environ["REQUEST_METHOD"]
+        request = ApiRequest(database, method, environ["PATH_INFO"], headers, environ["wsgi.input"])
+        status, data = request.handle()
+        logging.info("HTTP %s %s", method, status.value)
+        payload, response_headers = json_response(data)
+        start_response(f"{status.value} {status.phrase}", response_headers)
+        return [payload]
+
+    return application

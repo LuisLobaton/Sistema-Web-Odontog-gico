@@ -6,7 +6,7 @@ import logging
 import os
 import time
 
-from .api import ApiServer
+from .api import ApiServer, MAX_JSON_BYTES, wsgi_api
 from .auth import add_user
 from .cloud_queue import sqs_handlers
 from .db import DatabaseError, DatabaseUnavailable, configured_database, initialize
@@ -31,12 +31,29 @@ def run_worker(path, once, handlers=None):
             time.sleep(1)
 
 
+def run_api(args, database):
+    if args.server == "waitress":
+        from waitress import serve
+
+        serve(
+            wsgi_api(database), host=args.host, port=args.port,
+            threads=8, channel_timeout=30,
+            max_request_body_size=MAX_JSON_BYTES * 2,
+            max_request_header_size=16384, expose_tracebacks=False,
+        )
+    else:
+        with ApiServer((args.host, args.port), database) as server:
+            logging.info("API en http://%s:%s", server.server_name, server.server_port)
+            server.serve_forever()
+
+
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--port", default=8000, type=int)
     serve.add_argument("--host", default="127.0.0.1", help="Interfaz de escucha de la API.")
+    serve.add_argument("--server", choices=("local", "waitress"), default="local")
     worker = commands.add_parser("worker")
     worker.add_argument("--once", action="store_true")
     worker.add_argument("--sqs", action="store_true", help="Publica mediante una cola AWS configurada.")
@@ -57,9 +74,12 @@ def main():
                 parser.error(str(exc))
             print("Administrador creado.")
         elif args.command == "serve":
-            with ApiServer((args.host, args.port), path) as server:
-                logging.info("API en http://%s:%s", server.server_name, server.server_port)
-                server.serve_forever()
+            try:
+                run_api(args, path)
+            except ImportError as exc:
+                if exc.name != "waitress":
+                    raise
+                parser.exit(1, "Instala requirements-runtime.txt para usar Waitress.\n")
         else:
             handlers = None
             if args.sqs:

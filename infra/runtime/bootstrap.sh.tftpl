@@ -75,7 +75,7 @@ After=docker.service odonto-config.service
 [Service]
 EnvironmentFile=/run/odonto/app.env
 ExecStartPre=-/usr/bin/docker rm -f odonto-api
-ExecStart=/usr/bin/docker run --rm --pull=never --network=host --read-only --log-driver=awslogs --log-opt=awslogs-region=$${AWS_DEFAULT_REGION} --log-opt=awslogs-group=$${ODONTO_LOG_GROUP} --cap-drop=ALL --security-opt=no-new-privileges --env-file=/run/odonto/app.env -v /etc/odonto/rds-ca.pem:/etc/odonto/rds-ca.pem:ro --name odonto-api odontologia-backend:release serve --host 0.0.0.0
+ExecStart=/usr/bin/docker run --rm --pull=never --network=host --read-only --log-driver=awslogs --log-opt=awslogs-region=$${AWS_DEFAULT_REGION} --log-opt=awslogs-group=$${ODONTO_LOG_GROUP} --cap-drop=ALL --security-opt=no-new-privileges --env-file=/run/odonto/app.env -v /etc/odonto/rds-ca.pem:/etc/odonto/rds-ca.pem:ro --name odonto-api odontologia-backend:release serve --host 0.0.0.0 --server waitress
 ExecStop=/usr/bin/docker stop odonto-api
 Restart=on-failure
 RestartSec=5

@@ -15,7 +15,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from backend.api import ApiServer
+from backend.api import ApiServer, wsgi_api
 from backend.auth import add_user
 from backend.cloud_queue import sqs_handlers
 from backend.db import connection, initialize
@@ -27,11 +27,7 @@ class BackendTest(unittest.TestCase):
     def setUp(self):
         self.path = self.temporary_database()
         initialize(self.path)
-        self.api = ApiServer(("127.0.0.1", 0), self.path)
-        self.thread = Thread(target=self.api.serve_forever, daemon=True)
-        self.thread.start()
-        self.addCleanup(self.stop_server)
-        self.base = f"http://127.0.0.1:{self.api.server_port}"
+        self.base = f"http://127.0.0.1:{self.start_http_server()}"
         self.password = "sample-password-for-tests"
         add_user(self.path, "admin@example.test", self.password, "admin")
         self.admin = self.login("admin@example.test")
@@ -63,10 +59,33 @@ class BackendTest(unittest.TestCase):
         self.addCleanup(drop_schema)
         return make_conninfo(dsn, options=f"-csearch_path={name}")
 
-    def stop_server(self):
-        self.api.shutdown()
-        self.api.server_close()
-        self.thread.join()
+    def start_http_server(self):
+        if os.environ.get("ODONTO_TEST_HTTP") == "waitress":
+            from waitress import create_server
+
+            server = create_server(wsgi_api(self.path), host="127.0.0.1", port=0, asyncore_loop_timeout=0.1)
+            thread = Thread(target=server.run, daemon=True)
+            thread.start()
+
+            def stop_waitress():
+                server.close()
+                thread.join(timeout=3)
+                server.task_dispatcher.shutdown()
+
+            self.addCleanup(stop_waitress)
+            return server.effective_port
+
+        server = ApiServer(("127.0.0.1", 0), self.path)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def stop_local():
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+        self.addCleanup(stop_local)
+        return server.server_port
 
     def request(self, path, body=None, token=None, method=None):
         headers = {"Content-Type": "application/json"} if body is not None else {}
