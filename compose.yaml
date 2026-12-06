@@ -32,6 +32,7 @@ services:
       retries: 12
 
   worker:
+    pull_policy: never
     image: odontologia-backend:local
     command: ["worker"]
     environment: *database
