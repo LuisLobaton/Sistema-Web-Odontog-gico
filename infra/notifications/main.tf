@@ -103,13 +103,14 @@ resource "aws_iam_role_policy" "notifier" {
 }
 
 resource "aws_lambda_function" "notifier" {
-  function_name    = local.name
-  role             = aws_iam_role.notifier.arn
-  runtime          = "python3.12"
-  handler          = "lambda_notifier.lambda_handler"
-  filename         = local.zip_path
-  source_code_hash = fileexists(local.zip_path) ? filebase64sha256(local.zip_path) : null
-  timeout          = local.lambda_timeout
+  function_name                  = local.name
+  role                           = aws_iam_role.notifier.arn
+  runtime                        = "python3.12"
+  handler                        = "lambda_notifier.lambda_handler"
+  filename                       = local.zip_path
+  source_code_hash               = fileexists(local.zip_path) ? filebase64sha256(local.zip_path) : null
+  timeout                        = local.lambda_timeout
+  reserved_concurrent_executions = var.max_concurrency
 
   environment {
     variables = { SES_SENDER = var.ses_sender }
@@ -129,6 +130,10 @@ resource "aws_lambda_event_source_mapping" "notifications" {
   event_source_arn = aws_sqs_queue.notifications.arn
   function_name    = aws_lambda_function.notifier.arn
   batch_size       = 1
+
+  scaling_config {
+    maximum_concurrency = var.max_concurrency
+  }
 }
 
 resource "aws_cloudwatch_metric_alarm" "dead_letters" {

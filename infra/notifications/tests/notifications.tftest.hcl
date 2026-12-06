@@ -63,6 +63,14 @@ run "notification_infrastructure" {
   }
 
   assert {
+    condition = (
+      aws_lambda_function.notifier.reserved_concurrent_executions == var.max_concurrency &&
+      one(aws_lambda_event_source_mapping.notifications.scaling_config).maximum_concurrency == var.max_concurrency
+    )
+    error_message = "El consumidor SQS debe respetar la concurrencia reservada de Lambda."
+  }
+
+  assert {
     condition     = aws_cloudwatch_metric_alarm.dead_letters.dimensions.QueueName == aws_sqs_queue.dead_letters.name
     error_message = "La alarma debe supervisar la cola de fallos."
   }
