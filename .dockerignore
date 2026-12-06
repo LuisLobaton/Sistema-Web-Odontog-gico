@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!requirements-postgres.txt
+!backend/
+!backend/**
+backend/**/__pycache__/

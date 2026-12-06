@@ -1,0 +1,43 @@
+name: odontologia
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: odontologia
+      POSTGRES_USER: odontologia
+      POSTGRES_PASSWORD: ${ODONTO_POSTGRES_PASSWORD:?Define ODONTO_POSTGRES_PASSWORD en .env}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "odontologia", "-d", "odontologia"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  api:
+    build: .
+    image: odontologia-backend:local
+    environment: &database
+      ODONTO_DATABASE_URL: postgresql://odontologia@db:5432/odontologia
+      PGPASSWORD: ${ODONTO_POSTGRES_PASSWORD:?Define ODONTO_POSTGRES_PASSWORD en .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${ODONTO_HTTP_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    image: odontologia-backend:local
+    command: ["worker"]
+    environment: *database
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

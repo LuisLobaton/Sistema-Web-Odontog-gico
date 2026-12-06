@@ -36,6 +36,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--port", default=8000, type=int)
+    serve.add_argument("--host", default="127.0.0.1", help="Interfaz de escucha de la API.")
     worker = commands.add_parser("worker")
     worker.add_argument("--once", action="store_true")
     worker.add_argument("--sqs", action="store_true", help="Publica mediante una cola AWS configurada.")
@@ -56,8 +57,8 @@ def main():
                 parser.error(str(exc))
             print("Administrador creado.")
         elif args.command == "serve":
-            with ApiServer(("127.0.0.1", args.port), path) as server:
-                logging.info("API local en http://127.0.0.1:%s", server.server_port)
+            with ApiServer((args.host, args.port), path) as server:
+                logging.info("API en http://%s:%s", server.server_name, server.server_port)
                 server.serve_forever()
         else:
             handlers = None
