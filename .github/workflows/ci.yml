@@ -6,12 +6,26 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      validacion:
+        description: Validación que deseas ejecutar
+        type: choice
+        required: true
+        default: todo
+        options:
+          - todo
+          - backend
+          - postgres
+          - compose
+          - seguridad
+          - terraform
 
 permissions:
   contents: read
 
 jobs:
   backend:
+    if: github.event_name != 'workflow_dispatch' || inputs.validacion == 'todo' || inputs.validacion == 'backend'
     name: Pruebas y cobertura
     runs-on: ubuntu-latest
     steps:
@@ -33,6 +47,7 @@ jobs:
           path: coverage.xml
 
   postgres:
+    if: github.event_name != 'workflow_dispatch' || inputs.validacion == 'todo' || inputs.validacion == 'postgres'
     name: PostgreSQL y restauración
     runs-on: ubuntu-24.04
     services:
@@ -66,6 +81,7 @@ jobs:
           python -m scripts.verificar_respaldo_postgres
 
   compose:
+    if: github.event_name != 'workflow_dispatch' || inputs.validacion == 'todo' || inputs.validacion == 'compose'
     name: Arranque de API y trabajador en Compose
     runs-on: ubuntu-24.04
     env:
@@ -81,6 +97,7 @@ jobs:
         run: docker compose down
 
   security:
+    if: github.event_name != 'workflow_dispatch' || inputs.validacion == 'todo' || inputs.validacion == 'seguridad'
     name: Checkov y políticas de Terraform
     runs-on: ubuntu-24.04
     steps:
@@ -119,6 +136,7 @@ jobs:
           test "$status" -eq 1
 
   terraform:
+    if: github.event_name != 'workflow_dispatch' || inputs.validacion == 'todo' || inputs.validacion == 'terraform'
     name: Formato, validación y plan simulado
     runs-on: ubuntu-latest
     steps:
@@ -151,9 +169,9 @@ jobs:
       - run: bash -n infra/runtime/bootstrap.sh.tftpl
 
   sonarqube:
-    name: SonarQube y Quality Gate
+    name: SonarQube externo (opcional)
     needs: backend
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.validacion == 'todo')
     runs-on: ${{ vars.SONAR_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: Comprobar configuración
