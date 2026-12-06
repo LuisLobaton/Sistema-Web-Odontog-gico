@@ -35,3 +35,14 @@ variable "ses_sender" {
     error_message = "Ingresa un correo remitente válido."
   }
 }
+
+variable "max_concurrency" {
+  description = "Tope de ejecuciones paralelas de la integración SES."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = contains([2, 3, 4, 5, 6, 7, 8, 9, 10], var.max_concurrency)
+    error_message = "Ingresa un entero entre 2 y 10."
+  }
+}

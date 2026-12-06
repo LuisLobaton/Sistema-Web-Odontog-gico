@@ -31,17 +31,24 @@ def password_hash(password, salt=None):
 DUMMY_HASH = password_hash("unused-local-password")
 
 
+class DuplicateEmailError(ValueError):
+    """Ya existe un usuario con este correo."""
+
+
 def add_user(path, email, password, role):
     email = normalize_email(email)
     if not valid_password(password):
         raise ValueError("La contraseña debe tener entre 12 y 128 caracteres.")
     digest = password_hash(password)
     with transaction(path) as db:
-        user_id = db.execute(
-            "INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)",
+        user = db.execute(
+            """INSERT INTO users (email, password_hash, role) VALUES (?, ?, ?)
+               ON CONFLICT(email) DO NOTHING RETURNING id""",
             (email, digest, role),
-        ).lastrowid
-    return {"id": user_id, "email": email, "role": role}
+        ).fetchone()
+        if user is None:
+            raise DuplicateEmailError("El correo ya está registrado.")
+    return {"id": user["id"], "email": email, "role": role}
 
 
 def token_hash(token):

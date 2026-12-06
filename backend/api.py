@@ -3,7 +3,6 @@
 import json
 import logging
 import re
-import sqlite3
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,11 +11,13 @@ from urllib.parse import urlsplit
 from .appointments import (
     APPOINTMENT_VIEW, RequestError, add_dentist, add_slot, book, change, positive_id, serialize,
 )
-from .auth import add_user, normalize_email, start_session, token_hash
-from .db import connection
+from .auth import DuplicateEmailError, add_user, normalize_email, start_session, token_hash
+from .db import DatabaseError, connection
 
 
 class ApiServer(ThreadingHTTPServer):
+    request_queue_size = 512
+
     def __init__(self, address, path):
         self.db_path = path
         super().__init__(address, ApiHandler)
@@ -76,8 +77,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             status, data = HTTPStatus.BAD_REQUEST, {"error": "JSON inválido."}
         except ValueError as exc:
             status, data = HTTPStatus.BAD_REQUEST, {"error": str(exc)}
-        except sqlite3.Error:
-            logging.exception("Falló una operación de base de datos.")
+        except DatabaseError as exc:
+            logging.error("Falló una operación de base de datos (%s).", type(exc).__name__)
             status, data = HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Base de datos no disponible."}
         self.send_json(status, data)
 
@@ -96,7 +97,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             body = self.read_json()
             try:
                 user = add_user(db_path, body.get("email"), body.get("password"), "patient")
-            except sqlite3.IntegrityError as exc:
+            except DuplicateEmailError as exc:
                 raise RequestError(HTTPStatus.CONFLICT, "El correo ya está registrado.") from exc
             return HTTPStatus.CREATED, user
         if method == "POST" and path == "/sessions":

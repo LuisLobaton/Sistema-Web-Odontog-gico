@@ -2,6 +2,8 @@
 
 ## Agenda odontológica y notificaciones
 
+La [validación del backend](docs/validacion-backend.md) incluye PostgreSQL, restauración, GitHub Actions y el procedimiento para preparar la prueba de AWS.
+
 La [guía para VS Code, GitHub Actions y SonarQube](docs/agenda-notificaciones.md) muestra cómo probar la reserva y la cola localmente y cómo verificar más adelante la integración SQS → Lambda → SES. El resto de este README documenta la infraestructura de las entregas anteriores.
 
 

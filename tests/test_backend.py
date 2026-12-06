@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,9 +25,7 @@ from integrations.lambda_notifier import lambda_handler
 
 class BackendTest(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.path = Path(directory.name) / "test.sqlite3"
+        self.path = self.temporary_database()
         initialize(self.path)
         self.api = ApiServer(("127.0.0.1", 0), self.path)
         self.thread = Thread(target=self.api.serve_forever, daemon=True)
@@ -40,6 +39,29 @@ class BackendTest(unittest.TestCase):
         self.other_patient = self.create_patient("other@example.test")
         self.start = int(time.time()) + 3 * 86400
         self.dentist = self.request("/dentists", {"name": "Dentista ficticio"}, self.admin)[1]["id"]
+
+    def temporary_database(self):
+        dsn = os.environ.get("ODONTO_TEST_POSTGRES")
+        if not dsn:
+            directory = tempfile.TemporaryDirectory()
+            self.addCleanup(directory.cleanup)
+            return Path(directory.name) / "test.sqlite3"
+
+        import psycopg
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+
+        name = f"test_odonto_{uuid.uuid4().hex}"
+        schema = sql.Identifier(name)
+        with psycopg.connect(dsn) as db:
+            db.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+
+        def drop_schema():
+            with psycopg.connect(dsn) as db:
+                db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+
+        self.addCleanup(drop_schema)
+        return make_conninfo(dsn, options=f"-csearch_path={name}")
 
     def stop_server(self):
         self.api.shutdown()
@@ -110,6 +132,12 @@ class BackendTest(unittest.TestCase):
         _, slots = self.request("/slots", token=self.patient)
         self.assertEqual([slot["id"] for slot in slots], [first, second])
 
+    def test_duplicate_patient_returns_conflict(self):
+        status, _ = self.request(
+            "/patients", {"email": "PATIENT@example.test", "password": self.password}
+        )
+        self.assertEqual(status, 409)
+
     def test_concurrent_booking_has_one_winner(self):
         slot = self.create_slot()
         with ThreadPoolExecutor(max_workers=2) as executor:
@@ -119,8 +147,8 @@ class BackendTest(unittest.TestCase):
             )
             self.assertEqual(sorted(responses), [201, 409])
         with connection(self.path) as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM appointments").fetchone()[0], 1)
-            self.assertEqual(db.execute("SELECT count(*) FROM jobs").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT count(*) AS total FROM appointments").fetchone()["total"], 1)
+            self.assertEqual(db.execute("SELECT count(*) AS total FROM jobs").fetchone()["total"], 2)
 
     def test_queue_failure_rolls_back_delivery_and_keeps_booking(self):
         appointment = self.book(self.create_slot())
@@ -150,7 +178,12 @@ class BackendTest(unittest.TestCase):
 
     def test_worker_command_uses_local_database(self):
         self.book(self.create_slot())
-        env = {**os.environ, "ODONTO_DB": str(self.path)}
+        env = os.environ.copy()
+        env.pop("ODONTO_DATABASE_URL", None)
+        if isinstance(self.path, Path):
+            env["ODONTO_DB"] = str(self.path)
+        else:
+            env["ODONTO_DATABASE_URL"] = self.path
         subprocess.run(
             [sys.executable, "-m", "backend", "worker", "--once"],
             env=env,

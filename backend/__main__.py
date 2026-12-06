@@ -4,13 +4,12 @@ import argparse
 import getpass
 import logging
 import os
-import sqlite3
 import time
 
 from .api import ApiServer
 from .auth import add_user
 from .cloud_queue import sqs_handlers
-from .db import database_path, initialize
+from .db import DatabaseError, DatabaseUnavailable, configured_database, initialize
 from .queue import process_one
 
 
@@ -18,8 +17,8 @@ def run_worker(path, once, handlers=None):
     while True:
         try:
             result = process_one(path, handlers=handlers)
-        except sqlite3.OperationalError:
-            logging.exception("Cola temporalmente no disponible.")
+        except DatabaseUnavailable:
+            logging.warning("Cola temporalmente no disponible.")
             if once:
                 raise
             time.sleep(1)
@@ -37,6 +36,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--port", default=8000, type=int)
+    serve.add_argument("--host", default="127.0.0.1", help="Interfaz de escucha de la API.")
     worker = commands.add_parser("worker")
     worker.add_argument("--once", action="store_true")
     worker.add_argument("--sqs", action="store_true", help="Publica mediante una cola AWS configurada.")
@@ -44,9 +44,9 @@ def main():
     admin.add_argument("email")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    path = database_path()
-    initialize(path)
+    path = configured_database()
     try:
+        initialize(path)
         if args.command == "create-admin":
             password = getpass.getpass("Contraseña del administrador: ")
             if password != getpass.getpass("Confirma la contraseña: "):
@@ -55,12 +55,10 @@ def main():
                 add_user(path, args.email, password, "admin")
             except ValueError as exc:
                 parser.error(str(exc))
-            except sqlite3.IntegrityError:
-                parser.error("El correo ya está registrado.")
             print("Administrador creado.")
         elif args.command == "serve":
-            with ApiServer(("127.0.0.1", args.port), path) as server:
-                logging.info("API local en http://127.0.0.1:%s", server.server_port)
+            with ApiServer((args.host, args.port), path) as server:
+                logging.info("API en http://%s:%s", server.server_name, server.server_port)
                 server.serve_forever()
         else:
             handlers = None
@@ -78,6 +76,8 @@ def main():
                 )
                 handlers = sqs_handlers(client, url)
             run_worker(path, args.once, handlers)
+    except DatabaseError as exc:
+        parser.exit(1, f"{exc}\n")
     except KeyboardInterrupt:
         return
 
