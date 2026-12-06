@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from .appointments import (
     APPOINTMENT_VIEW, RequestError, add_dentist, add_slot, book, change, positive_id, serialize,
 )
-from .auth import add_user, normalize_email, start_session, token_hash
+from .auth import DuplicateEmailError, add_user, normalize_email, start_session, token_hash
 from .db import connection
 
 
@@ -96,7 +96,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             body = self.read_json()
             try:
                 user = add_user(db_path, body.get("email"), body.get("password"), "patient")
-            except sqlite3.IntegrityError as exc:
+            except DuplicateEmailError as exc:
                 raise RequestError(HTTPStatus.CONFLICT, "El correo ya está registrado.") from exc
             return HTTPStatus.CREATED, user
         if method == "POST" and path == "/sessions":

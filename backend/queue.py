@@ -25,7 +25,8 @@ def enqueue_appointment(db, appointment_id, revision, event, starts_at, now):
 def deliver_notification(db, job, now):
     """Registra una notificación en el buzón local."""
     db.execute(
-        "INSERT OR IGNORE INTO deliveries (job_id, starts_at, delivered_at) VALUES (?, ?, ?)",
+        """INSERT INTO deliveries (job_id, starts_at, delivered_at) VALUES (?, ?, ?)
+           ON CONFLICT(job_id) DO NOTHING""",
         (job["id"], job["starts_at"], now),
     )
 

@@ -93,6 +93,6 @@ def initialize(path):
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript(SCHEMA)
         db.execute(
-            "INSERT OR IGNORE INTO installations (singleton, id) VALUES (1, ?)",
+            "INSERT INTO installations (singleton, id) VALUES (1, ?) ON CONFLICT(singleton) DO NOTHING",
             (uuid.uuid4().hex,),
         )

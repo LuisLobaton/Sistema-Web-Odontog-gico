@@ -55,8 +55,6 @@ def main():
                 add_user(path, args.email, password, "admin")
             except ValueError as exc:
                 parser.error(str(exc))
-            except sqlite3.IntegrityError:
-                parser.error("El correo ya está registrado.")
             print("Administrador creado.")
         elif args.command == "serve":
             with ApiServer(("127.0.0.1", args.port), path) as server:

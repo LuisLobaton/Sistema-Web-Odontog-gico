@@ -45,7 +45,10 @@ def add_dentist(path, name):
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
         raise ValueError("El nombre debe tener entre 1 y 100 caracteres.")
     with transaction(path) as db:
-        dentist_id = db.execute("INSERT INTO dentists (name) VALUES (?)", (name.strip(),)).lastrowid
+        dentist = db.execute(
+            "INSERT INTO dentists (name) VALUES (?) RETURNING id", (name.strip(),),
+        ).fetchone()
+        dentist_id = dentist["id"]
     return {"id": dentist_id, "name": name.strip()}
 
 
@@ -64,10 +67,11 @@ def add_slot(path, body):
         ).fetchone()
         if overlaps:
             raise RequestError(HTTPStatus.CONFLICT, "El odontólogo ya tiene un horario que se cruza.")
-        slot_id = db.execute(
-            "INSERT INTO slots (dentist_id, starts_at, ends_at) VALUES (?, ?, ?)",
+        slot = db.execute(
+            "INSERT INTO slots (dentist_id, starts_at, ends_at) VALUES (?, ?, ?) RETURNING id",
             (dentist, start, end),
-        ).lastrowid
+        ).fetchone()
+        slot_id = slot["id"]
     return serialize({"id": slot_id, "dentist_id": dentist, "starts_at": start, "ends_at": end})
 
 
@@ -101,10 +105,11 @@ def book(path, user, slot_id):
     with transaction(path) as db:
         now = int(time.time())
         slot = available_slot(db, slot_id, user["id"], now)
-        appointment_id = db.execute(
-            "INSERT INTO appointments (patient_id, slot_id, status) VALUES (?, ?, 'booked')",
+        appointment = db.execute(
+            "INSERT INTO appointments (patient_id, slot_id, status) VALUES (?, ?, 'booked') RETURNING id",
             (user["id"], slot_id),
-        ).lastrowid
+        ).fetchone()
+        appointment_id = appointment["id"]
         enqueue_appointment(db, appointment_id, 1, "confirmation", slot["starts_at"], now)
         return serialize(db.execute(APPOINTMENT_VIEW + " WHERE a.id = ?", (appointment_id,)).fetchone())
 
