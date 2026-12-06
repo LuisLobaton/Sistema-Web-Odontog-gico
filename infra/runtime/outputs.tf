@@ -19,3 +19,8 @@ output "api_load_balancer_dns" {
   description = "Destino DNS para el dominio que corresponde al certificado."
   value       = aws_lb.api.dns_name
 }
+
+output "api_security_group_id" {
+  description = "Grupo de aplicación autorizado a conectar a PostgreSQL."
+  value       = aws_security_group.api.id
+}
