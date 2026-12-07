@@ -84,9 +84,16 @@ variable "api_ami_id" {
   }
 }
 
+variable "use_gateway_endpoint" {
+  description = "Publicar HTTPS por la URL de AWS y dejar el balanceador privado."
+  type        = bool
+  default     = false
+}
+
 variable "api_certificate_arn" {
-  description = "ARN de un certificado ACM validado para el dominio de la API."
+  description = "ARN del certificado ACM cuando la entrada HTTPS se configura en el ALB."
   type        = string
+  default     = null
 }
 
 variable "allowed_ipv4_cidr" {
@@ -94,7 +101,7 @@ variable "allowed_ipv4_cidr" {
   type        = string
 
   validation {
-    condition     = can(cidrnetmask(var.allowed_ipv4_cidr)) && var.allowed_ipv4_cidr != "0.0.0.0/0"
+    condition     = can(cidrnetmask(var.allowed_ipv4_cidr)) && !endswith(var.allowed_ipv4_cidr, "/0")
     error_message = "Usa un rango IPv4 concreto para el acceso a la API."
   }
 }

@@ -87,3 +87,32 @@ run "vpc_dedicada_sin_frontend" {
     error_message = "Se requieren dos zonas con subredes de acceso, aplicación y base de datos."
   }
 }
+
+run "demo_https_sin_dominio" {
+  command = plan
+
+  variables {
+    use_gateway_endpoint = true
+    api_certificate_arn  = null
+  }
+
+  assert {
+    condition = (
+      aws_lb.api.internal &&
+      aws_lb_listener.api_https.protocol == "HTTP" &&
+      aws_lb_listener.api_https.port == 80 &&
+      length(aws_vpc_security_group_ingress_rule.edge_https) == 0
+    )
+    error_message = "Gateway debe ser la única entrada pública y el ALB debe quedar privado."
+  }
+
+  assert {
+    condition = (
+      contains(one(aws_api_gateway_rest_api.api[0].endpoint_configuration).types, "REGIONAL") &&
+      aws_api_gateway_integration.alb[0].connection_type == "VPC_LINK" &&
+      aws_api_gateway_resource.paths[0].path_part == "{proxy+}" &&
+      jsondecode(aws_api_gateway_rest_api_policy.api[0].policy).Statement[1].Condition.NotIpAddress["aws:SourceIp"] == var.allowed_ipv4_cidr
+    )
+    error_message = "La URL de AWS debe reenviar las rutas al ALB privado y restringir la IP de la demo."
+  }
+}

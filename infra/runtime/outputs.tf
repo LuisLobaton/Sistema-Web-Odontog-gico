@@ -24,3 +24,8 @@ output "api_security_group_id" {
   description = "Grupo de aplicación autorizado a conectar a PostgreSQL."
   value       = aws_security_group.api.id
 }
+
+output "api_gateway_https_url" {
+  description = "URL administrada por AWS para validar HTTPS sin comprar un dominio."
+  value       = try(aws_api_gateway_stage.dev[0].invoke_url, null)
+}

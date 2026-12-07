@@ -42,10 +42,10 @@ resource "aws_iam_instance_profile" "api" {
 
 resource "aws_lb" "api" {
   name                       = "${local.prefix}-api"
-  internal                   = false
+  internal                   = var.use_gateway_endpoint
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.edge.id]
-  subnets                    = local.runtime_network.public_subnet_ids
+  subnets                    = var.use_gateway_endpoint ? local.runtime_network.app_subnet_ids : local.runtime_network.public_subnet_ids
   drop_invalid_header_fields = true
   enable_deletion_protection = true
 }
@@ -66,10 +66,17 @@ resource "aws_lb_target_group" "api" {
 
 resource "aws_lb_listener" "api_https" {
   load_balancer_arn = aws_lb.api.arn
-  port              = 443
-  protocol          = "HTTPS"
-  certificate_arn   = var.api_certificate_arn
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  port              = var.use_gateway_endpoint ? 80 : 443
+  protocol          = var.use_gateway_endpoint ? "HTTP" : "HTTPS"
+  certificate_arn   = var.use_gateway_endpoint ? null : var.api_certificate_arn
+  ssl_policy        = var.use_gateway_endpoint ? null : "ELBSecurityPolicy-TLS13-1-2-2021-06"
+
+  lifecycle {
+    precondition {
+      condition     = var.use_gateway_endpoint ? var.environment == "dev" : var.api_certificate_arn != null
+      error_message = "Usa la URL de API Gateway solo en DEV o proporciona un certificado ACM para el ALB."
+    }
+  }
 
   default_action {
     type             = "forward"
