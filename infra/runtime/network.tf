@@ -1,7 +1,7 @@
 resource "aws_security_group" "edge" {
   vpc_id      = local.runtime_network.vpc_id
   name        = "${local.prefix}-api-alb"
-  description = "Entrada HTTPS limitada al rango de demostracion"
+  description = "Entrada restringida del balanceador de la API"
 }
 
 resource "aws_security_group" "api" {
@@ -17,12 +17,19 @@ resource "aws_security_group" "endpoints" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "edge_https" {
+  count = var.use_gateway_endpoint ? 0 : 1
+
   security_group_id = aws_security_group.edge.id
   cidr_ipv4         = var.allowed_ipv4_cidr
   description       = "HTTPS desde la ubicacion de la demostracion"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
+}
+
+moved {
+  from = aws_vpc_security_group_ingress_rule.edge_https
+  to   = aws_vpc_security_group_ingress_rule.edge_https[0]
 }
 
 resource "aws_vpc_security_group_egress_rule" "edge_to_api" {
@@ -80,7 +87,7 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_api" {
 }
 
 resource "aws_vpc_endpoint" "api" {
-  for_each = toset(["logs", "secretsmanager", "sqs"])
+  for_each = toset(concat(["logs", "secretsmanager", "sqs"], var.enable_session_manager ? ["ssm", "ssmmessages"] : []))
 
   vpc_id              = local.runtime_network.vpc_id
   service_name        = "com.amazonaws.${var.aws_region}.${each.key}"

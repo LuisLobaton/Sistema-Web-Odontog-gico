@@ -57,8 +57,32 @@ variable "database_instance_class" {
   default     = "db.t4g.micro"
 }
 
+variable "protect_resources" {
+  description = "Mantener la protección contra eliminación del ALB y de RDS."
+  type        = bool
+  default     = true
+}
+
+variable "retain_final_snapshot" {
+  description = "Conservar la copia final de RDS al retirar el entorno."
+  type        = bool
+  default     = true
+}
+
 variable "enable_compute" {
   description = "Iniciar EC2 después de configurar el secreto de aplicación."
+  type        = bool
+  default     = false
+}
+
+variable "enable_session_manager" {
+  description = "Habilitar administración autorizada de EC2 sin abrir SSH."
+  type        = bool
+  default     = false
+}
+
+variable "bootstrap_database" {
+  description = "Conservar EC2 durante la configuración inicial de la base en DEV."
   type        = bool
   default     = false
 }
@@ -84,9 +108,16 @@ variable "api_ami_id" {
   }
 }
 
+variable "use_gateway_endpoint" {
+  description = "Publicar HTTPS por la URL de AWS y dejar el balanceador privado."
+  type        = bool
+  default     = false
+}
+
 variable "api_certificate_arn" {
-  description = "ARN de un certificado ACM validado para el dominio de la API."
+  description = "ARN del certificado ACM cuando la entrada HTTPS se configura en el ALB."
   type        = string
+  default     = null
 }
 
 variable "allowed_ipv4_cidr" {
@@ -94,7 +125,7 @@ variable "allowed_ipv4_cidr" {
   type        = string
 
   validation {
-    condition     = can(cidrnetmask(var.allowed_ipv4_cidr)) && var.allowed_ipv4_cidr != "0.0.0.0/0"
+    condition     = can(cidrnetmask(var.allowed_ipv4_cidr)) && !endswith(var.allowed_ipv4_cidr, "/0")
     error_message = "Usa un rango IPv4 concreto para el acceso a la API."
   }
 }

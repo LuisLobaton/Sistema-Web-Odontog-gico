@@ -55,6 +55,8 @@ Los hallazgos de Checkov se registran como evidencia. Un fallo del escáner o de
 
 ## Orden de la validación de pago
 
+Para DEV con la URL HTTPS de AWS, sigue la [demostración sin dominio](demo-aws-sin-dominio.md).
+
 Los módulos [de notificaciones](../infra/notifications) y [de ejecución](../infra/runtime) se administran por separado. El módulo de ejecución puede usar las subredes existentes que devuelve `terraform output -json api_network` en la raíz o crear una VPC dedicada usando dos zonas disponibles. El RDS PostgreSQL nuevo tiene un identificador distinto al MySQL de la entrega anterior.
 
 1. **Verifica las dependencias en DEV.** Comprueba la región, la identidad de SES, el destinatario de prueba, el dominio, el certificado ACM y el rango IPv4 permitido para la demostración. Asegura una vía administrativa aprobada desde la red privada hacia RDS antes de crear el rol de aplicación. Usa credenciales AWS temporales.

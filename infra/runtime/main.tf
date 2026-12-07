@@ -54,9 +54,9 @@ resource "aws_db_instance" "postgres" {
   auto_minor_version_upgrade      = true
   enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
   copy_tags_to_snapshot           = true
-  deletion_protection             = true
-  skip_final_snapshot             = false
-  final_snapshot_identifier       = "${local.prefix}-postgres-final"
+  deletion_protection             = var.protect_resources
+  skip_final_snapshot             = !var.retain_final_snapshot
+  final_snapshot_identifier       = var.retain_final_snapshot ? "${local.prefix}-postgres-final" : null
   db_subnet_group_name            = aws_db_subnet_group.postgres.name
   vpc_security_group_ids          = [aws_security_group.database.id]
 }

@@ -44,3 +44,28 @@ test_rechaza_configuracion_insegura if {
     violations := deny with input as config
     count(violations) == 5
 }
+
+gateway_plan(internal) := {
+    "resource_changes": [
+        object.union(plan_resource("aws_lb_listener", {"protocol": "HTTP", "port": 80}), {
+            "address": "aws_lb_listener.api_https",
+        }),
+        object.union(plan_resource("aws_lb", {"internal": internal}), {"address": "aws_lb.api"}),
+        object.union(plan_resource("aws_api_gateway_integration", {"connection_type": "VPC_LINK"}), {
+            "address": "aws_api_gateway_integration.alb[0]",
+        }),
+        object.union(plan_resource("aws_vpc_security_group_ingress_rule", {
+            "ip_protocol": "tcp", "from_port": 80, "to_port": 80, "referenced_security_group_id": "sg-demo",
+        }), {"address": "aws_vpc_security_group_ingress_rule.edge_from_gateway[0]"}),
+    ],
+}
+
+test_acepta_http_interno_detras_de_gateway if {
+    violations := deny with input as gateway_plan(true)
+    count(violations) == 0
+}
+
+test_rechaza_http_en_balanceador_publico_detras_de_gateway if {
+    violations := deny with input as gateway_plan(false)
+    count(violations) == 1
+}

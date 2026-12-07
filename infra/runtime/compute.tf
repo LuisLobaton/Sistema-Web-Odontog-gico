@@ -35,6 +35,12 @@ resource "aws_iam_role_policy" "api" {
   })
 }
 
+resource "aws_iam_role_policy_attachment" "session_manager" {
+  count      = var.enable_session_manager ? 1 : 0
+  role       = aws_iam_role.api.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
 resource "aws_iam_instance_profile" "api" {
   name = "${local.prefix}-api"
   role = aws_iam_role.api.name
@@ -42,12 +48,12 @@ resource "aws_iam_instance_profile" "api" {
 
 resource "aws_lb" "api" {
   name                       = "${local.prefix}-api"
-  internal                   = false
+  internal                   = var.use_gateway_endpoint
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.edge.id]
-  subnets                    = local.runtime_network.public_subnet_ids
+  subnets                    = var.use_gateway_endpoint ? local.runtime_network.app_subnet_ids : local.runtime_network.public_subnet_ids
   drop_invalid_header_fields = true
-  enable_deletion_protection = true
+  enable_deletion_protection = var.protect_resources
 }
 
 resource "aws_lb_target_group" "api" {
@@ -66,10 +72,17 @@ resource "aws_lb_target_group" "api" {
 
 resource "aws_lb_listener" "api_https" {
   load_balancer_arn = aws_lb.api.arn
-  port              = 443
-  protocol          = "HTTPS"
-  certificate_arn   = var.api_certificate_arn
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  port              = var.use_gateway_endpoint ? 80 : 443
+  protocol          = var.use_gateway_endpoint ? "HTTP" : "HTTPS"
+  certificate_arn   = var.use_gateway_endpoint ? null : var.api_certificate_arn
+  ssl_policy        = var.use_gateway_endpoint ? null : "ELBSecurityPolicy-TLS13-1-2-2021-06"
+
+  lifecycle {
+    precondition {
+      condition     = var.use_gateway_endpoint ? var.environment == "dev" : var.api_certificate_arn != null
+      error_message = "Usa la URL de API Gateway solo en DEV o proporciona un certificado ACM para el ALB."
+    }
+  }
 
   default_action {
     type             = "forward"
@@ -119,7 +132,7 @@ resource "aws_autoscaling_group" "api" {
   min_size                  = local.capacity
   max_size                  = 4
   desired_capacity          = local.capacity
-  health_check_type         = "ELB"
+  health_check_type         = var.bootstrap_database ? "EC2" : "ELB"
   health_check_grace_period = 180
   target_group_arns         = [aws_lb_target_group.api.arn]
   vpc_zone_identifier       = local.runtime_network.app_subnet_ids
@@ -133,6 +146,15 @@ resource "aws_autoscaling_group" "api" {
     strategy = "Rolling"
   }
 
+  lifecycle {
+    precondition {
+      condition = !var.bootstrap_database || (
+        var.environment == "dev" && var.enable_compute && var.enable_session_manager
+      )
+      error_message = "El arranque inicial requiere DEV, EC2 y Session Manager habilitados."
+    }
+  }
+
   tag {
     key                 = "Project"
     value               = "sistema-odontologico"
@@ -141,6 +163,7 @@ resource "aws_autoscaling_group" "api" {
 
   depends_on = [
     aws_iam_role_policy.api,
+    aws_iam_role_policy_attachment.session_manager,
     aws_lb_listener.api_https,
     aws_vpc_endpoint.api,
   ]

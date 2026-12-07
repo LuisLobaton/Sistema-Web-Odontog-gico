@@ -26,7 +26,65 @@ deny contains msg if {
     some resource in resources
     resource.type == "aws_lb_listener"
     object.get(resource.change.after, "protocol", "") != "HTTPS"
-    msg := sprintf("El listener debe recibir HTTPS: %s", [resource.address])
+    not private_gateway_listener(resource)
+    msg := sprintf("El listener debe recibir HTTPS o pertenecer al ALB privado de API Gateway: %s", [resource.address])
+}
+
+private_gateway_listener(listener) if {
+    listener.address == "aws_lb_listener.api_https"
+    listener.change.after.protocol == "HTTP"
+    listener.change.after.port == 80
+
+    load_balancers := [resource | some resource in resources; resource.type == "aws_lb"]
+    count(load_balancers) == 1
+    load_balancers[0].address == "aws_lb.api"
+    load_balancers[0].change.after.internal == true
+
+    some integration in resources
+    integration.address == "aws_api_gateway_integration.alb[0]"
+    integration.change.after.connection_type == "VPC_LINK"
+
+    some rule in resources
+    rule.address == "aws_vpc_security_group_ingress_rule.edge_from_gateway[0]"
+    rule.change.after.ip_protocol == "tcp"
+    rule.change.after.from_port == 80
+    rule.change.after.to_port == 80
+    not has_cidr(rule.change.after)
+    references_security_group(rule)
+    not cidr_ingress_to_http
+}
+
+references_security_group(rule) if {
+    reference := object.get(rule.change.after, "referenced_security_group_id", null)
+    is_string(reference)
+    reference != ""
+}
+
+references_security_group(rule) if {
+    rule.change.after_unknown.referenced_security_group_id == true
+}
+
+cidr_ingress_to_http if {
+    some resource in resources
+    resource.type == "aws_vpc_security_group_ingress_rule"
+    rule := resource.change.after
+    has_cidr(rule)
+    allows_http(rule)
+}
+
+has_cidr(rule) if {
+    some attribute in {"cidr_ipv4", "cidr_ipv6"}
+    address := object.get(rule, attribute, null)
+    is_string(address)
+    address != ""
+}
+
+allows_http(rule) if rule.ip_protocol == "-1"
+
+allows_http(rule) if {
+    rule.ip_protocol in {"tcp", "6"}
+    rule.from_port <= 80
+    rule.to_port >= 80
 }
 
 deny contains msg if {
