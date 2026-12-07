@@ -37,7 +37,7 @@ variable "ses_sender" {
 }
 
 variable "max_concurrency" {
-  description = "Tope de ejecuciones paralelas de la integración SES."
+  description = "Tope de ejecuciones paralelas que puede iniciar la cola SQS."
   type        = number
   default     = 2
 

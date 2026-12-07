@@ -64,10 +64,10 @@ run "notification_infrastructure" {
 
   assert {
     condition = (
-      aws_lambda_function.notifier.reserved_concurrent_executions == var.max_concurrency &&
+      aws_lambda_function.notifier.reserved_concurrent_executions == -1 &&
       one(aws_lambda_event_source_mapping.notifications.scaling_config).maximum_concurrency == var.max_concurrency
     )
-    error_message = "El consumidor SQS debe respetar la concurrencia reservada de Lambda."
+    error_message = "La cola debe limitar la concurrencia de la función sin reservar cuota de la cuenta."
   }
 
   assert {

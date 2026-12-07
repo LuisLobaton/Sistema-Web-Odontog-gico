@@ -79,7 +79,8 @@ Los módulos [de notificaciones](../infra/notifications) y [de ejecución](../in
 
    ```sql
    CREATE ROLE odontologia_app LOGIN;
-   CREATE SCHEMA odontologia_app AUTHORIZATION odontologia_app;
+   CREATE SCHEMA odontologia_app;
+   GRANT USAGE, CREATE ON SCHEMA odontologia_app TO odontologia_app;
    ALTER ROLE odontologia_app IN DATABASE odontologia SET search_path TO odontologia_app;
    ```
 
