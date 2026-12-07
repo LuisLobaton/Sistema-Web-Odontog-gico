@@ -25,15 +25,15 @@ variable "source_revision" {
 }
 
 source "amazon-ebs" "backend" {
-  region                              = var.aws_region
-  subnet_id                           = var.subnet_id
-  source_ami                          = var.source_ami
-  instance_type                       = "t3.small"
-  ssh_username                        = "ec2-user"
-  ssh_timeout                         = "10m"
-  associate_public_ip_address         = true
+  region                                    = var.aws_region
+  subnet_id                                 = var.subnet_id
+  source_ami                                = var.source_ami
+  instance_type                             = "t3.small"
+  ssh_username                              = "ec2-user"
+  ssh_timeout                               = "10m"
+  associate_public_ip_address               = true
   temporary_security_group_source_public_ip = true
-  ami_name                            = "odontologia-dev-${substr(var.source_revision, 0, 12)}-${formatdate("YYYYMMDDhhmmss", timestamp())}"
+  ami_name                                  = "odontologia-dev-${substr(var.source_revision, 0, 12)}-${formatdate("YYYYMMDDhhmmss", timestamp())}"
 
   launch_block_device_mappings {
     device_name           = "/dev/xvda"
