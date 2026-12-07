@@ -116,3 +116,25 @@ run "demo_https_sin_dominio" {
     error_message = "La URL de AWS debe reenviar las rutas al ALB privado y restringir la IP de la demo."
   }
 }
+
+run "acceder_a_ec2_sin_ssh_publico" {
+  command = plan
+
+  variables {
+    enable_compute         = true
+    enable_session_manager = true
+    bootstrap_database     = true
+    desired_capacity       = 1
+  }
+
+  assert {
+    condition = (
+      aws_autoscaling_group.api.health_check_type == "EC2" &&
+      aws_autoscaling_group.api.desired_capacity == 1 &&
+      contains(keys(aws_vpc_endpoint.api), "ssm") &&
+      contains(keys(aws_vpc_endpoint.api), "ssmmessages") &&
+      length(aws_iam_role_policy_attachment.session_manager) == 1
+    )
+    error_message = "El host de preparación debe conservarse y ser accesible por Session Manager."
+  }
+}

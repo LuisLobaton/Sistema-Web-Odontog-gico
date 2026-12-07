@@ -63,6 +63,18 @@ variable "enable_compute" {
   default     = false
 }
 
+variable "enable_session_manager" {
+  description = "Habilitar administración autorizada de EC2 sin abrir SSH."
+  type        = bool
+  default     = false
+}
+
+variable "bootstrap_database" {
+  description = "Conservar EC2 durante la configuración inicial de la base en DEV."
+  type        = bool
+  default     = false
+}
+
 variable "desired_capacity" {
   description = "Cantidad de servidores de aplicación en el Auto Scaling Group."
   type        = number

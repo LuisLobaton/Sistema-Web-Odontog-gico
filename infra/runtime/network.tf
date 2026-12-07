@@ -87,7 +87,7 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_api" {
 }
 
 resource "aws_vpc_endpoint" "api" {
-  for_each = toset(["logs", "secretsmanager", "sqs"])
+  for_each = toset(concat(["logs", "secretsmanager", "sqs"], var.enable_session_manager ? ["ssm", "ssmmessages"] : []))
 
   vpc_id              = local.runtime_network.vpc_id
   service_name        = "com.amazonaws.${var.aws_region}.${each.key}"
