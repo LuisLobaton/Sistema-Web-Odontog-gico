@@ -110,7 +110,7 @@ resource "aws_lambda_function" "notifier" {
   filename                       = local.zip_path
   source_code_hash               = fileexists(local.zip_path) ? filebase64sha256(local.zip_path) : null
   timeout                        = local.lambda_timeout
-  reserved_concurrent_executions = var.max_concurrency
+  reserved_concurrent_executions = -1
 
   environment {
     variables = { SES_SENDER = var.ses_sender }
