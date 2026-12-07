@@ -53,7 +53,7 @@ resource "aws_lb" "api" {
   security_groups            = [aws_security_group.edge.id]
   subnets                    = var.use_gateway_endpoint ? local.runtime_network.app_subnet_ids : local.runtime_network.public_subnet_ids
   drop_invalid_header_fields = true
-  enable_deletion_protection = true
+  enable_deletion_protection = var.protect_resources
 }
 
 resource "aws_lb_target_group" "api" {

@@ -49,8 +49,7 @@ private_gateway_listener(listener) if {
     rule.change.after.ip_protocol == "tcp"
     rule.change.after.from_port == 80
     rule.change.after.to_port == 80
-    object.get(rule.change.after, "cidr_ipv4", null) == null
-    object.get(rule.change.after, "cidr_ipv6", null) == null
+    not has_cidr(rule.change.after)
     references_security_group(rule)
     not cidr_ingress_to_http
 }
@@ -69,11 +68,15 @@ cidr_ingress_to_http if {
     some resource in resources
     resource.type == "aws_vpc_security_group_ingress_rule"
     rule := resource.change.after
+    has_cidr(rule)
+    allows_http(rule)
+}
+
+has_cidr(rule) if {
     some attribute in {"cidr_ipv4", "cidr_ipv6"}
     address := object.get(rule, attribute, null)
     is_string(address)
     address != ""
-    allows_http(rule)
 }
 
 allows_http(rule) if rule.ip_protocol == "-1"

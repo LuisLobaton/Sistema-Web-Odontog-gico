@@ -57,6 +57,18 @@ variable "database_instance_class" {
   default     = "db.t4g.micro"
 }
 
+variable "protect_resources" {
+  description = "Mantener la protección contra eliminación del ALB y de RDS."
+  type        = bool
+  default     = true
+}
+
+variable "retain_final_snapshot" {
+  description = "Conservar la copia final de RDS al retirar el entorno."
+  type        = bool
+  default     = true
+}
+
 variable "enable_compute" {
   description = "Iniciar EC2 después de configurar el secreto de aplicación."
   type        = bool
